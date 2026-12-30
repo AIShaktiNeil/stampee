@@ -2,6 +2,15 @@
 -- stamp awards and reward redemption. Existing functions are redefined with
 -- the same signatures and original business logic plus subscription checks.
 begin;
+-- Give businesses that existed before subscription billing a one-time 30-day
+-- trial from migration rollout; new businesses are provisioned by the admin.
+insert into public.sv_business_subscriptions(
+ business_id,plan_code,monthly_price,status,payment_status,current_period_start,current_period_end,grace_period_days
+)
+select b.id,'starter',499,'trial','pending',now(),now()+interval '30 days',7
+from public.sv_businesses b
+where not exists(select 1 from public.sv_business_subscriptions s where s.business_id=b.id);
+
 create or replace function public.sv_business_subscription_is_current(business_id_input uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
  select exists (
