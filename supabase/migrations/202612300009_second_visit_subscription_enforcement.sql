@@ -331,3 +331,30 @@ grant execute on function public.sv_join_program(text, uuid, text, text, text) t
 commit;
 
 commit;
+
+
+-- Correct first-payment period anchoring: the first recorded payment starts
+-- the paid month today; subsequent payments extend from the later of expiry or now.
+create or replace function public.sv_admin_record_subscription_payment(
+ business_id_input uuid, amount_input numeric, method_input text,
+ reference_input text default null
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare s public.sv_business_subscriptions%rowtype; v_start timestamptz; v_end timestamptz; v_payment_id uuid;
+begin
+ if not public.sv_is_platform_admin() then raise exception 'Platform administrator access required'; end if;
+ if amount_input <= 0 then raise exception 'Payment amount must be greater than zero'; end if;
+ if method_input not in ('upi','bank_transfer','cash','other') then raise exception 'Invalid payment method'; end if;
+ select * into s from public.sv_business_subscriptions where business_id=business_id_input for update;
+ if not found then raise exception 'Create a subscription before recording a payment'; end if;
+ v_start := case when s.last_payment_at is null then now() else greatest(s.current_period_end, now()) end;
+ v_end := v_start + interval '1 month';
+ insert into public.sv_subscription_payments(subscription_id,business_id,amount,payment_method,reference,period_start,period_end,recorded_by)
+ values(s.id,business_id_input,amount_input,method_input,nullif(trim(coalesce(reference_input,'')),''),v_start,v_end,auth.uid())
+ returning id into v_payment_id;
+ update public.sv_business_subscriptions set status='active',payment_status='paid',
+  current_period_start=v_start,current_period_end=v_end,last_payment_at=now(),updated_at=now()
+ where id=s.id;
+ return jsonb_build_object('success',true,'payment_id',v_payment_id,'period_end',v_end);
+end; $$;
+revoke all on function public.sv_admin_record_subscription_payment(uuid,numeric,text,text) from public, anon;
+grant execute on function public.sv_admin_record_subscription_payment(uuid,numeric,text,text) to authenticated;
