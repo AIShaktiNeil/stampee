@@ -231,7 +231,6 @@ $$;
 revoke all on function public.sv_redeem_reward(uuid) from public, anon;
 grant execute on function public.sv_redeem_reward(uuid) to authenticated;
 
-commit;
 
 create or replace function public.sv_join_program(
   business_slug_input text,
