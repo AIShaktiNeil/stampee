@@ -9,6 +9,7 @@ import { toStoredTemplate, fromStoredTemplate } from './lib/templateSerializatio
 import { cn, hexToRgba, resolveHexAndOpacity } from './lib/utils';
 import { AuthProvider, useAuth } from './components/AuthProvider';
 import { SecondVisitPortal } from './components/SecondVisitPortal';
+import { SecondVisitAdminPage } from './components/SecondVisitAdminPage';
 import { SecondVisitJoinPage } from './components/SecondVisitJoinPage';
 import { SecondVisitStaffScanPage } from './components/SecondVisitStaffScanPage';
 import { RequireAuth } from './components/RequireAuth';
@@ -646,6 +647,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/:slug/:uniqueId" element={<PublicCardWrapper />} />
         <Route path="/login" element={withSuspense(<LoginPage />)} />
         <Route path="/second-visit" element={withSuspense(<SecondVisitPortal />)} />
+        <Route path="/second-visit/admin" element={withSuspense(<SecondVisitAdminPage />)} />
         <Route path="/join/:slug/:programId" element={withSuspense(<SecondVisitJoinPage />)} />
         <Route path="/staff/scan/:cardId?" element={withSuspense(<SecondVisitStaffScanPage />)} />
         <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
