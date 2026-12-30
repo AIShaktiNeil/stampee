@@ -357,8 +357,8 @@ begin
  insert into public.sv_subscription_payments(subscription_id,business_id,amount,payment_method,reference,period_start,period_end,recorded_by)
  values(s.id,business_id_input,amount_input,method_input,nullif(trim(coalesce(reference_input,'')),''),v_start,v_end,auth.uid())
  returning id into v_payment_id;
- update public.sv_business_subscriptions set status='active',payment_status='paid',
-  current_period_start=v_start,current_period_end=v_end,last_payment_at=now(),updated_at=now()
+ update public.sv_business_subscriptions set status=case when status='suspended' then 'suspended' else 'active' end,
+  payment_status='paid',current_period_start=v_start,current_period_end=v_end,last_payment_at=now(),updated_at=now()
  where id=s.id;
  return jsonb_build_object('success',true,'payment_id',v_payment_id,'period_end',v_end);
 end; $$;
