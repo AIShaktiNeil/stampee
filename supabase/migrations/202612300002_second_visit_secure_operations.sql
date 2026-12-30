@@ -235,7 +235,7 @@ begin
   insert into public.sv_stamp_transactions (
     business_id, card_id, action, stamp_change, note, performed_by
   ) values (
-    v_card.business_id, v_card.id, 'card_cancelled', 0,
+    v_card.business_id, v_card.id, 'reward_redeemed', 0,
     'Reward redeemed: ' || v_program.reward_name, v_user_id
   );
 
