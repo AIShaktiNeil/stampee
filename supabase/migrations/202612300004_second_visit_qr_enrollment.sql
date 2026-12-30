@@ -21,6 +21,7 @@ declare
   v_customer_id uuid;
   v_card public.sv_customer_cards%rowtype;
   v_name text;
+  v_already_joined boolean := false;
 begin
   if v_user_id is null then raise exception 'Sign in or create an account before joining'; end if;
 
@@ -72,11 +73,13 @@ begin
     ) values (
       v_business.id, v_card.id, 'card_issued', 0, 'Customer joined via QR enrollment', v_user_id
     );
+  else
+    v_already_joined := true;
   end if;
 
   return jsonb_build_object(
     'success', true,
-    'already_joined', v_card.issued_at < now() - interval '2 seconds',
+    'already_joined', v_already_joined,
     'card_id', v_card.id,
     'business_name', v_business.name,
     'program_name', v_program.name,
