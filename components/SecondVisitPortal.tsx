@@ -22,7 +22,10 @@ export const SecondVisitPortal: React.FC = () => {
   const [selectedBusiness, setSelectedBusiness] = useState("");
   const [programs, setPrograms] = useState<Program[]>([]);
   const [customerCards, setCustomerCards] = useState<CustomerCard[]>([]);
-  const [visibleCardQr, setVisibleCardQr] = useState<string | null>(null);\n  const [businessCustomers, setBusinessCustomers] = useState<BusinessCustomer[]>([]);\n  const [customerSearch, setCustomerSearch] = useState("");\n  const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
+  const [visibleCardQr, setVisibleCardQr] = useState<string | null>(null);
+  const [businessCustomers, setBusinessCustomers] = useState<BusinessCustomer[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
   const [programName, setProgramName] = useState("");
   const [programReward, setProgramReward] = useState("");
   const [programStamps, setProgramStamps] = useState(5);
