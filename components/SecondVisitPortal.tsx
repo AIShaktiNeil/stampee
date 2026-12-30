@@ -95,7 +95,7 @@ export const SecondVisitPortal: React.FC = () => {
 
   const createBusiness = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setMessage("");
-    const { data, error } = await supabase.rpc("sv_create_business", { business_name_input: businessName.trim(), slug_input: slug.trim().toLowerCase() });
+    const { data, error } = await supabase.rpc("sv_create_business", { business_name_input: businessName.trim(), business_slug_input: slug.trim().toLowerCase() });
     setBusy(false);
     if (error || !data?.success) { setMessage(error?.message || data?.error || "Could not create business."); return; }
     await loadAccount(user);
