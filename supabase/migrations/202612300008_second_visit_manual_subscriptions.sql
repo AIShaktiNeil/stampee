@@ -79,7 +79,7 @@ begin
  insert into public.sv_business_subscriptions(business_id,plan_code,monthly_price,status,payment_status,current_period_start,current_period_end,grace_period_days,notes)
  values(business_id_input,plan_code_input,monthly_price_input,'active',payment_status_input,now(),period_end_input,grace_days_input,nullif(trim(coalesce(notes_input,'')),'' ))
  on conflict(business_id) do update set plan_code=excluded.plan_code,monthly_price=excluded.monthly_price,
-  status=case when sv_business_subscriptions.status='suspended' then 'active' else sv_business_subscriptions.status end,
+  status=sv_business_subscriptions.status,
   payment_status=excluded.payment_status,
   grace_period_days=excluded.grace_period_days,notes=excluded.notes,updated_at=now();
  select id into v_id from public.sv_business_subscriptions where business_id=business_id_input;
