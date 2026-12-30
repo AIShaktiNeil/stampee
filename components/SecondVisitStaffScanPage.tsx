@@ -26,6 +26,7 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [cameraError, setCameraError] = useState("");
+  const [redemptionCode, setRedemptionCode] = useState("");
 
   const lookup = useCallback(async (id: string) => {
     setBusy(true); setMessage(""); setCard(null);
@@ -64,6 +65,23 @@ export const SecondVisitStaffScanPage: React.FC = () => {
     scannerRef.current?.stop();
   };
 
+  const redeem = async () => {
+    if (!card || card.status !== "completed") return;
+    setBusy(true); setMessage(""); setRedemptionCode("");
+    const { data, error } = await supabase.rpc("sv_redeem_reward", {
+      card_id_input: card.card_id
+    });
+    setBusy(false);
+    if (error || !data?.success) {
+      setMessage(error?.message || data?.error || "Reward could not be redeemed.");
+      return;
+    }
+    setCard(current => current ? { ...current, status: "redeemed" } : current);
+    setRedemptionCode(data.redemption_code || "");
+    setMessage("Reward redeemed successfully. Give the customer their reward.");
+    scannerRef.current?.stop();
+  };
+
   const submitManual = (event: React.FormEvent) => {
     event.preventDefault();
     const id = cardIdFromScan(manual);
@@ -73,7 +91,7 @@ export const SecondVisitStaffScanPage: React.FC = () => {
 
   return <main className="min-h-screen bg-[#f7f7f4] px-5 py-10 text-[#191919]"><div className="mx-auto max-w-xl"><Link to="/second-visit" className="text-sm text-gray-500">← Second Visit</Link><h1 className="mt-6 text-3xl font-semibold">Staff card scanner</h1><p className="mt-2 text-sm text-gray-600">Scan the customer's personal loyalty QR code. Only authorised members of that business can award stamps.</p>
     {!card && <><div className="mt-6 overflow-hidden rounded-2xl border bg-black"><video ref={videoRef} className="aspect-square w-full object-cover"/></div>{cameraError && <p className="mt-2 text-sm text-amber-700">{cameraError}</p>}<form onSubmit={submitManual} className="mt-5 flex gap-2"><input value={manual} onChange={e=>setManual(e.target.value)} placeholder="Paste card QR link or UUID" className="min-w-0 flex-1 rounded-xl border bg-white p-3"/><button disabled={busy} className="rounded-xl bg-black px-4 text-white">Find</button></form></>}
-    {card && <section className="mt-6 rounded-2xl border bg-white p-6"><p className="text-xs uppercase tracking-widest text-gray-500">{card.business_name}</p><h2 className="mt-2 text-xl font-semibold">{card.customer_name}</h2><p className="text-sm text-gray-500">{card.customer_email ?? ""}</p><div className="mt-5 rounded-xl bg-gray-50 p-5"><b>{card.program_name}</b><p className="mt-3 text-3xl font-semibold">{card.stamps} / {card.stamps_required}</p><p className="mt-1 text-sm text-gray-600">Reward: {card.reward_name}</p><p className="mt-2 text-xs uppercase text-gray-500">Status: {card.status}</p></div><button disabled={busy || card.status!=="active"} onClick={()=>void award()} className="mt-5 w-full rounded-xl bg-black p-4 font-medium text-white">{busy?"Please wait…":card.status==="active"?"Award one stamp":"Card is not active"}</button><button onClick={()=>{setCard(null);setMessage("");setManual("");void scannerRef.current?.start().catch(()=>{});}} className="mt-3 w-full rounded-xl border p-3">Scan next customer</button></section>}
+    {card && <section className="mt-6 rounded-2xl border bg-white p-6"><p className="text-xs uppercase tracking-widest text-gray-500">{card.business_name}</p><h2 className="mt-2 text-xl font-semibold">{card.customer_name}</h2><p className="text-sm text-gray-500">{card.customer_email ?? ""}</p><div className="mt-5 rounded-xl bg-gray-50 p-5"><b>{card.program_name}</b><p className="mt-3 text-3xl font-semibold">{card.stamps} / {card.stamps_required}</p><p className="mt-1 text-sm text-gray-600">Reward: {card.reward_name}</p><p className="mt-2 text-xs uppercase text-gray-500">Status: {card.status}</p></div><button disabled={busy || card.status!=="active"} onClick={()=>void award()} className="mt-5 w-full rounded-xl bg-black p-4 font-medium text-white">{busy?"Please wait…":card.status==="active"?"Award one stamp":card.status==="completed"?"All stamps collected":"Card is not active"}</button>{card.status==="completed" && <button disabled={busy} onClick={()=>void redeem()} className="mt-3 w-full rounded-xl bg-emerald-700 p-4 font-medium text-white">{busy?"Please wait…":"Redeem customer reward"}</button>}{redemptionCode && <div className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-center"><p className="text-xs uppercase tracking-wider text-emerald-800">Redemption reference</p><p className="mt-1 text-2xl font-bold tracking-widest">{redemptionCode}</p></div>}<button onClick={()=>{setCard(null);setMessage("");setManual("");setRedemptionCode("");void scannerRef.current?.start().catch(()=>{});}} className="mt-3 w-full rounded-xl border p-3">Scan next customer</button></section>}
     {message && <p className="mt-4 rounded-xl bg-white p-3 text-sm">{message}</p>}
   </div></main>;
 };
