@@ -133,9 +133,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loadFullSession = useCallback(async (userId: string, authUser?: AuthUserLike) => {
-    // Second Visit identities are managed by the dedicated portal and must not be
-    // interpreted as legacy Stampee owner/staff profiles by this provider.
-    if (authUser?.user_metadata?.second_visit_account === true) {
+    // The dedicated Second Visit portal owns its own account state. Do not let the
+    // legacy Stampee provider create or repair an owner profile during that flow.
+    if (window.location.pathname === "/second-visit" || authUser?.user_metadata?.second_visit_account === true) {
       setCurrentUser(null);
       setCurrentOwner(null);
       setStaffAccounts([]);
