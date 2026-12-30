@@ -338,11 +338,9 @@ grant execute on function public.sv_join_program(text, uuid, text, text, text) t
 
 commit;
 
-commit;
-
-
 -- Correct first-payment period anchoring: the first recorded payment starts
 -- the paid month today; subsequent payments extend from the later of expiry or now.
+begin;
 create or replace function public.sv_admin_record_subscription_payment(
  business_id_input uuid, amount_input numeric, method_input text,
  reference_input text default null
@@ -366,3 +364,4 @@ begin
 end; $$;
 revoke all on function public.sv_admin_record_subscription_payment(uuid,numeric,text,text) from public, anon;
 grant execute on function public.sv_admin_record_subscription_payment(uuid,numeric,text,text) to authenticated;
+commit;
