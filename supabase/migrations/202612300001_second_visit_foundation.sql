@@ -86,7 +86,7 @@ create table if not exists public.sv_stamp_transactions (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.sv_businesses(id) on delete cascade,
   card_id uuid not null references public.sv_customer_cards(id) on delete cascade,
-  action text not null check (action in ('stamp_added','stamp_removed','card_issued','card_completed','card_cancelled')),
+  action text not null check (action in ('stamp_added','stamp_removed','card_issued','card_completed','card_cancelled','reward_redeemed')),
   stamp_change integer not null default 0,
   note text,
   performed_by uuid references auth.users(id) on delete set null,
