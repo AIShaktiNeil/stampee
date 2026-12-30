@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 type Membership = { business_id: string; role: string; sv_businesses: { name: string; slug: string; status: string } | null };
+type Program = { id: string; name: string; description: string | null; stamps_required: number; reward_name: string; is_active: boolean };
+type CustomerCard = { id: string; stamps: number; status: string; issued_at: string; sv_loyalty_programs: { name: string; reward_name: string; stamps_required: number } | null; sv_businesses: { name: string } | null };
 
 export const SecondVisitPortal: React.FC = () => {
   const navigate = useNavigate();
@@ -15,6 +17,13 @@ export const SecondVisitPortal: React.FC = () => {
   const [user, setUser] = useState<any>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [customerExists, setCustomerExists] = useState(false);
+  const [selectedBusiness, setSelectedBusiness] = useState("");
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [customerCards, setCustomerCards] = useState<CustomerCard[]>([]);
+  const [programName, setProgramName] = useState("");
+  const [programReward, setProgramReward] = useState("");
+  const [programStamps, setProgramStamps] = useState(5);
+  const [programDescription, setProgramDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -26,6 +35,14 @@ export const SecondVisitPortal: React.FC = () => {
     ]);
     setMemberships((membershipResult.data ?? []) as unknown as Membership[]);
     setCustomerExists(Boolean(customerResult.data));
+    const businessIds = (membershipResult.data ?? []).map((m: any) => m.business_id);
+    if (businessIds.length) setSelectedBusiness((current) => current || businessIds[0]);
+    if (customerResult.data?.id) {
+      const cardsResult = await supabase.from("sv_customer_cards")
+        .select("id,stamps,status,issued_at,sv_loyalty_programs(name,reward_name,stamps_required),sv_businesses(name)")
+        .eq("customer_id", customerResult.data.id).order("issued_at", { ascending: false });
+      setCustomerCards((cardsResult.data ?? []) as unknown as CustomerCard[]);
+    }
   };
 
   useEffect(() => {
@@ -79,6 +96,37 @@ export const SecondVisitPortal: React.FC = () => {
     setMessage("Business submitted for approval.");
   };
 
+  useEffect(() => {
+    if (!selectedBusiness) { setPrograms([]); return; }
+    let alive = true;
+    supabase.from("sv_loyalty_programs")
+      .select("id,name,description,stamps_required,reward_name,is_active")
+      .eq("business_id", selectedBusiness).order("created_at", { ascending: false })
+      .then(({ data }) => { if (alive) setPrograms((data ?? []) as Program[]); });
+    return () => { alive = false; };
+  }, [selectedBusiness]);
+
+  const createProgram = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedBusiness) return;
+    setBusy(true); setMessage("");
+    const { error } = await supabase.from("sv_loyalty_programs").insert({
+      business_id: selectedBusiness,
+      name: programName.trim(),
+      description: programDescription.trim() || null,
+      stamps_required: programStamps,
+      reward_name: programReward.trim(),
+    });
+    setBusy(false);
+    if (error) { setMessage(error.message); return; }
+    setProgramName(""); setProgramReward(""); setProgramDescription("");
+    const { data } = await supabase.from("sv_loyalty_programs")
+      .select("id,name,description,stamps_required,reward_name,is_active")
+      .eq("business_id", selectedBusiness).order("created_at", { ascending: false });
+    setPrograms((data ?? []) as Program[]);
+    setMessage("Loyalty programme created.");
+  };
+
   const createCustomer = async () => {
     setBusy(true); setMessage("");
     const { error } = await supabase.from("sv_customer_accounts").insert({ user_id: user.id, full_name: name.trim() || email.split("@")[0], contact_email: email.trim().toLowerCase() });
@@ -88,11 +136,13 @@ export const SecondVisitPortal: React.FC = () => {
 
   if (user) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-12 text-[#191919]"><div className="mx-auto max-w-3xl">
     <Link to="/" className="text-sm text-gray-500">Second Visit</Link><h1 className="mt-8 text-3xl font-semibold">Your Second Visit account</h1><p className="mt-2 text-gray-600">{user.email}</p>
-    <section className="mt-8 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Business workspaces</h2>
-      {memberships.length ? memberships.map((m) => <div key={m.business_id} className="mt-3 rounded-xl bg-gray-50 p-4"><b>{m.sv_businesses?.name ?? "Business"}</b><p className="text-sm text-gray-600">Role: {m.role} · Status: {m.sv_businesses?.status ?? "unknown"}</p></div>) : <p className="mt-3 text-sm text-gray-600">No business workspace yet.</p>}
-      <form onSubmit={createBusiness} className="mt-5 grid gap-3 sm:grid-cols-2"><input required value={businessName} onChange={e=>setBusinessName(e.target.value)} placeholder="Business name" className="rounded-xl border p-3"/><input required value={slug} onChange={e=>setSlug(e.target.value)} placeholder="Unique URL name" className="rounded-xl border p-3"/><button disabled={busy} className="rounded-xl bg-black px-5 py-3 text-white sm:col-span-2">Create business workspace</button></form>
+    <section className="mt-8 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Business dashboard</h2>
+      {memberships.length ? <div className="mt-4 space-y-3">{memberships.map((m) => <button type="button" key={m.business_id} onClick={()=>setSelectedBusiness(m.business_id)} className={`block w-full rounded-xl border p-4 text-left ${selectedBusiness===m.business_id?"border-black bg-gray-50":"border-gray-200"}`}><b>{m.sv_businesses?.name ?? "Business"}</b><p className="text-sm text-gray-600">Role: {m.role} · Approval: {m.sv_businesses?.status ?? "unknown"}</p></button>)}</div> : <p className="mt-3 text-sm text-gray-600">No business workspace yet. Create one below.</p>}
+      {selectedBusiness && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Loyalty programmes</h3>{programs.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{programs.map(p=><article key={p.id} className="rounded-xl bg-gray-50 p-4"><b>{p.name}</b><p className="mt-1 text-sm text-gray-600">{p.stamps_required} stamps · Reward: {p.reward_name}</p><p className="text-xs text-gray-500">{p.is_active?"Active":"Paused"}</p></article>)}</div> : <p className="mt-2 text-sm text-gray-500">No programmes created yet.</p>}
+      <form onSubmit={createProgram} className="mt-5 grid gap-3 sm:grid-cols-2"><input required value={programName} onChange={e=>setProgramName(e.target.value)} placeholder="Programme name" className="rounded-xl border p-3"/><input required value={programReward} onChange={e=>setProgramReward(e.target.value)} placeholder="Reward (e.g. Free coffee)" className="rounded-xl border p-3"/><select value={programStamps} onChange={e=>setProgramStamps(Number(e.target.value))} className="rounded-xl border p-3"><option value={5}>5 stamps</option><option value={8}>8 stamps</option><option value={10}>10 stamps</option></select><input value={programDescription} onChange={e=>setProgramDescription(e.target.value)} placeholder="Short description (optional)" className="rounded-xl border p-3"/><button disabled={busy} className="rounded-xl bg-black px-5 py-3 text-white sm:col-span-2">Create loyalty programme</button></form></div>}
+      <form onSubmit={createBusiness} className="mt-7 grid gap-3 border-t pt-5 sm:grid-cols-2"><h3 className="font-semibold sm:col-span-2">Add another business</h3><input required value={businessName} onChange={e=>setBusinessName(e.target.value)} placeholder="Business name" className="rounded-xl border p-3"/><input required value={slug} onChange={e=>setSlug(e.target.value)} placeholder="Unique URL name" className="rounded-xl border p-3"/><button disabled={busy} className="rounded-xl bg-black px-5 py-3 text-white sm:col-span-2">Create business workspace</button></form>
     </section>
-    <section className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Customer account</h2><p className="mt-2 text-sm text-gray-600">{customerExists ? "Customer profile is active. Loyalty cards will appear here when you join a participating business." : "Create a customer profile to collect loyalty cards from participating businesses."}</p>{!customerExists && <button onClick={createCustomer} disabled={busy} className="mt-4 rounded-xl border px-5 py-3">Create customer profile</button>}</section>
+    <section className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Customer dashboard</h2><p className="mt-2 text-sm text-gray-600">{customerExists ? "Your loyalty cards" : "Create a customer profile to collect loyalty cards from participating businesses."}</p>{!customerExists ? <button onClick={createCustomer} disabled={busy} className="mt-4 rounded-xl border px-5 py-3">Create customer profile</button> : customerCards.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{customerCards.map(card=><article key={card.id} className="rounded-xl border p-4"><p className="text-sm text-gray-500">{card.sv_businesses?.name ?? "Participating business"}</p><b className="mt-1 block">{card.sv_loyalty_programs?.name ?? "Loyalty card"}</b><p className="mt-2 text-sm">{card.stamps} / {card.sv_loyalty_programs?.stamps_required ?? "—"} stamps</p><p className="text-sm text-gray-600">Reward: {card.sv_loyalty_programs?.reward_name ?? "—"}</p><span className="mt-2 inline-block rounded-full bg-gray-100 px-3 py-1 text-xs">{card.status}</span></article>)}</div> : <p className="mt-3 text-sm text-gray-500">No loyalty cards yet. Join a participating business to get your first card.</p>}</section>
     <button onClick={async()=>{await supabase.auth.signOut();setUser(null);navigate("/second-visit");}} className="mt-6 text-sm underline">Sign out</button>{message && <p className="mt-4 text-sm">{message}</p>}
   </div></main>;
 
