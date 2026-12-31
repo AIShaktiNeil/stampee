@@ -21,6 +21,7 @@ export const SecondVisitPortal: React.FC = () => {
   const [customerExists, setCustomerExists] = useState(false);
   const [selectedBusiness, setSelectedBusiness] = useState("");
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [programsError, setProgramsError] = useState("");
   const [customerCards, setCustomerCards] = useState<CustomerCard[]>([]);
   const [visibleCardQr, setVisibleCardQr] = useState<string | null>(null);
   const [businessCustomers, setBusinessCustomers] = useState<BusinessCustomer[]>([]);
@@ -105,10 +106,17 @@ export const SecondVisitPortal: React.FC = () => {
   useEffect(() => {
     if (!selectedBusiness) { setPrograms([]); return; }
     let alive = true;
-    supabase.from("sv_loyalty_programs")
-      .select("id,name,description,stamps_required,reward_name,is_active")
-      .eq("business_id", selectedBusiness).order("created_at", { ascending: false })
-      .then(({ data }) => { if (alive) setPrograms((data ?? []) as Program[]); });
+    setProgramsError("");
+    supabase.rpc("sv_business_loyalty_programs", { business_id_input: selectedBusiness })
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error) {
+          setPrograms([]);
+          setProgramsError(error.message);
+          return;
+        }
+        setPrograms((data ?? []) as Program[]);
+      });
     return () => { alive = false; };
   }, [selectedBusiness]);
 
@@ -134,11 +142,10 @@ export const SecondVisitPortal: React.FC = () => {
     setBusy(false);
     if (error || !data?.success) { setMessage(error?.message || data?.error || "Could not create loyalty programme."); return; }
     setProgramName(""); setProgramReward(""); setProgramDescription("");
-    const { data: refreshedPrograms, error: refreshError } = await supabase.from("sv_loyalty_programs")
-      .select("id,name,description,stamps_required,reward_name,is_active")
-      .eq("business_id", selectedBusiness).order("created_at", { ascending: false });
-    if (refreshError) { setMessage(refreshError.message); return; }
+    const { data: refreshedPrograms, error: refreshError } = await supabase.rpc("sv_business_loyalty_programs", { business_id_input: selectedBusiness });
+    if (refreshError) { setProgramsError(refreshError.message); setMessage(refreshError.message); return; }
     setPrograms((refreshedPrograms ?? []) as Program[]);
+    setProgramsError("");
     setMessage("Loyalty programme created.");
   };
 
@@ -153,7 +160,7 @@ export const SecondVisitPortal: React.FC = () => {
     <Link to="/" className="text-sm text-gray-500">Second Visit</Link><h1 className="mt-8 text-3xl font-semibold">Your Second Visit account</h1><p className="mt-2 text-gray-600">{user.email}</p>
     <section className="mt-8 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Business dashboard</h2>
       {memberships.length ? <div className="mt-4 space-y-3">{memberships.map((m) => <button type="button" key={m.business_id} onClick={()=>setSelectedBusiness(m.business_id)} className={`block w-full rounded-xl border p-4 text-left ${selectedBusiness===m.business_id?"border-black bg-gray-50":"border-gray-200"}`}><b>{m.sv_businesses?.name ?? "Business"}</b><p className="text-sm text-gray-600">Role: {m.role} · Approval: {m.sv_businesses?.status ?? "unknown"}</p></button>)}</div> : <p className="mt-3 text-sm text-gray-600">No business workspace yet. Create one below.</p>}
-      {selectedBusiness && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Loyalty programmes</h3>{programs.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{programs.map(p=><article key={p.id} className="rounded-xl bg-gray-50 p-4"><b>{p.name}</b><p className="mt-1 text-sm text-gray-600">{p.stamps_required} stamps · Reward: {p.reward_name}</p><p className="text-xs text-gray-500">{p.is_active?"Active":"Paused"}</p><div className="mt-4 flex flex-col items-center gap-2 rounded-xl border bg-white p-3"><QRCode value={window.location.origin + "/join/" + (memberships.find(m=>m.business_id===selectedBusiness)?.sv_businesses?.slug ?? "") + "/" + p.id} size={132}/><p className="break-all text-center text-[10px] text-gray-500">Scan to join this programme</p><button type="button" onClick={()=>{const url=window.location.origin + "/join/" + (memberships.find(m=>m.business_id===selectedBusiness)?.sv_businesses?.slug ?? "") + "/" + p.id; void navigator.clipboard?.writeText(url); setMessage("QR enrollment link copied.");}} className="text-xs underline">Copy enrollment link</button></div></article>)}</div> : <p className="mt-2 text-sm text-gray-500">No programmes created yet.</p>}
+      {selectedBusiness && <div className="mt-6 border-t pt-5"><h3 className="font-semibold">Loyalty programmes</h3>{programsError ? <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">Could not load programmes: {programsError}</p> : programs.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{programs.map(p=><article key={p.id} className="rounded-xl bg-gray-50 p-4"><b>{p.name}</b><p className="mt-1 text-sm text-gray-600">{p.stamps_required} stamps · Reward: {p.reward_name}</p><p className="text-xs text-gray-500">{p.is_active?"Active":"Paused"}</p><div className="mt-4 flex flex-col items-center gap-2 rounded-xl border bg-white p-3"><QRCode value={window.location.origin + "/join/" + (memberships.find(m=>m.business_id===selectedBusiness)?.sv_businesses?.slug ?? "") + "/" + p.id} size={132}/><p className="break-all text-center text-[10px] text-gray-500">Scan to join this programme</p><button type="button" onClick={()=>{const url=window.location.origin + "/join/" + (memberships.find(m=>m.business_id===selectedBusiness)?.sv_businesses?.slug ?? "") + "/" + p.id; void navigator.clipboard?.writeText(url); setMessage("QR enrollment link copied.");}} className="text-xs underline">Copy enrollment link</button></div></article>)}</div> : <p className="mt-2 text-sm text-gray-500">No programmes created yet.</p>}
       <form onSubmit={createProgram} className="mt-5 grid gap-3 sm:grid-cols-2"><input required value={programName} onChange={e=>setProgramName(e.target.value)} placeholder="Programme name" className="rounded-xl border p-3"/><input required value={programReward} onChange={e=>setProgramReward(e.target.value)} placeholder="Reward (e.g. Free coffee)" className="rounded-xl border p-3"/><select value={programStamps} onChange={e=>setProgramStamps(Number(e.target.value))} className="rounded-xl border p-3"><option value={5}>5 stamps</option><option value={8}>8 stamps</option><option value={10}>10 stamps</option></select><input value={programDescription} onChange={e=>setProgramDescription(e.target.value)} placeholder="Short description (optional)" className="rounded-xl border p-3"/><button disabled={busy} className="rounded-xl bg-black px-5 py-3 text-white sm:col-span-2">Create loyalty programme</button></form></div>}
       <div className="mt-7 border-t pt-5"><h3 className="font-semibold">Customers</h3><p className="mt-1 text-sm text-gray-500">Customers enrolled in this business's loyalty programmes.</p><input value={customerSearch} onChange={e=>setCustomerSearch(e.target.value)} placeholder="Search name, mobile or email" className="mt-4 w-full rounded-xl border p-3"/>{businessCustomers.length ? <div className="mt-3 space-y-2">{businessCustomers.map(customer=><article key={customer.customer_id} className="rounded-xl border p-4"><button type="button" onClick={()=>setExpandedCustomer(expandedCustomer===customer.customer_id?null:customer.customer_id)} className="flex w-full items-start justify-between gap-3 text-left"><div><b>{customer.full_name}</b><p className="mt-1 text-xs text-gray-500">{customer.mobile || "No mobile"} · {customer.contact_email || "No email"}</p></div><span className="text-xs text-gray-500">{customer.active_stamps} active stamps</span></button><div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.total_cards}</b>Cards</div><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.completed_cards}</b>Completed</div><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.redeemed_cards}</b>Redeemed</div></div>{expandedCustomer===customer.customer_id && <div className="mt-3 border-t pt-3">{customer.cards.map(card=><div key={card.card_id} className="border-b py-2 text-sm last:border-0"><div className="flex justify-between gap-2"><b>{card.program_name}</b><span className="text-xs text-gray-500">{card.status}</span></div><p className="text-gray-600">{card.stamps}/{card.stamps_required} stamps · {card.reward_name}</p><p className="text-xs text-gray-400">Last updated {new Date(card.updated_at).toLocaleString()}</p></div>)}</div>}</article>)}</div> : <p className="mt-3 rounded-xl bg-gray-50 p-4 text-sm text-gray-500">No matching customers found.</p>}</div>
       <form onSubmit={createBusiness} className="mt-7 grid gap-3 border-t pt-5 sm:grid-cols-2"><h3 className="font-semibold sm:col-span-2">Add another business</h3><input required value={businessName} onChange={e=>setBusinessName(e.target.value)} placeholder="Business name" className="rounded-xl border p-3"/><input required value={slug} onChange={e=>setSlug(e.target.value)} placeholder="Unique URL name" className="rounded-xl border p-3"/><button disabled={busy} className="rounded-xl bg-black px-5 py-3 text-white sm:col-span-2">Create business workspace</button></form>
