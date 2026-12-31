@@ -134,10 +134,11 @@ export const SecondVisitPortal: React.FC = () => {
     setBusy(false);
     if (error || !data?.success) { setMessage(error?.message || data?.error || "Could not create loyalty programme."); return; }
     setProgramName(""); setProgramReward(""); setProgramDescription("");
-    const { data } = await supabase.from("sv_loyalty_programs")
+    const { data: refreshedPrograms, error: refreshError } = await supabase.from("sv_loyalty_programs")
       .select("id,name,description,stamps_required,reward_name,is_active")
       .eq("business_id", selectedBusiness).order("created_at", { ascending: false });
-    setPrograms((data ?? []) as Program[]);
+    if (refreshError) { setMessage(refreshError.message); return; }
+    setPrograms((refreshedPrograms ?? []) as Program[]);
     setMessage("Loyalty programme created.");
   };
 
