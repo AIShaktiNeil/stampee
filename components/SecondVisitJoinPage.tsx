@@ -13,15 +13,46 @@ export const SecondVisitJoinPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [joined, setJoined] = useState<any>(null);
+  const [autoJoining, setAutoJoining] = useState(false);
 
   useEffect(() => {
     let alive = true;
     supabase.auth.getSession().then(({ data }) => { if (alive && data.session?.user) setSessionUser(data.session.user); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (alive) setSessionUser(session?.user ?? null);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (alive) {
+        setSessionUser(session?.user ?? null);
+        if (event === "SIGNED_IN" && session?.user) setMessage("You're logged in. Your email is linked to this account.");
+      }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
+
+  useEffect(() => {
+    if (!sessionUser) return;
+    let alive = true;
+    const loadProfile = async () => {
+      const { data, error } = await supabase.from("sv_customer_accounts").select("full_name, mobile").eq("user_id", sessionUser.id).maybeSingle();
+      if (!alive) return;
+      if (!error && data) {
+        setName(data.full_name || "");
+        setMobile(data.mobile || "");
+        setAutoJoining(true);
+        const { data: result, error: joinError } = await supabase.rpc("sv_join_program", {
+          business_slug_input: slug,
+          program_id_input: programId,
+          full_name_input: data.full_name || null,
+          contact_email_input: sessionUser.email || null,
+          mobile_input: data.mobile || null
+        });
+        if (!alive) return;
+        setAutoJoining(false);
+        if (joinError || !result?.success) setMessage(joinError?.message || result?.error || "Could not join this programme.");
+        else setJoined(result);
+      }
+    };
+    void loadProfile();
+    return () => { alive = false; };
+  }, [sessionUser, slug, programId]);
 
   const enroll = async (user: any) => {
     setBusy(true); setMessage("");
@@ -57,7 +88,9 @@ export const SecondVisitJoinPage: React.FC = () => {
 
   if (joined) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-16 text-[#191919]"><section className="mx-auto max-w-md rounded-3xl border bg-white p-8 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-2xl">✓</div><h1 className="mt-5 text-2xl font-semibold">You're enrolled!</h1><p className="mt-2 text-gray-600">{joined.business_name} · {joined.program_name}</p><div className="mt-6 rounded-2xl bg-gray-50 p-5"><p className="text-sm text-gray-500">Your stamps</p><p className="mt-1 text-3xl font-semibold">{joined.stamps} / {joined.stamps_required}</p><p className="mt-2 text-sm">Reward: {joined.reward_name}</p></div><Link to="/second-visit" className="mt-6 inline-block underline">Open my Second Visit account</Link></section></main>;
 
-  if (sessionUser) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-16 text-[#191919]"><section className="mx-auto max-w-md rounded-3xl border bg-white p-8"><p className="text-xs font-semibold uppercase tracking-widest text-gray-500">Second Visit · QR enrollment</p><h1 className="mt-4 text-2xl font-semibold">Join this loyalty programme</h1><p className="mt-2 text-sm text-gray-600">Signed in as {sessionUser.email}. Add your details if you want, then create your loyalty card.</p><label className="mt-6 block text-sm">Name<input value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full rounded-xl border p-3" placeholder="Your name"/></label><label className="mt-3 block text-sm">Mobile (optional)<input value={mobile} onChange={e=>setMobile(e.target.value)} className="mt-1 w-full rounded-xl border p-3" placeholder="Mobile number"/></label><button disabled={busy} onClick={()=>void enroll(sessionUser)} className="mt-5 w-full rounded-xl bg-black p-3 text-white">{busy?"Joining…":"Join loyalty programme"}</button>{message && <p className="mt-4 text-sm text-red-700">{message}</p>}<button onClick={()=>void supabase.auth.signOut()} className="mt-5 w-full text-sm underline">Use another account</button></section></main>;
+  if (sessionUser && autoJoining) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-16 text-[#191919]"><section className="mx-auto max-w-md rounded-3xl border bg-white p-8 text-center"><p className="text-sm text-gray-600">You're logged in as {sessionUser.email}.</p><h1 className="mt-3 text-xl font-semibold">Joining your loyalty programme…</h1></section></main>;
+
+  if (sessionUser) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-16 text-[#191919]"><section className="mx-auto max-w-md rounded-3xl border bg-white p-8"><p className="text-xs font-semibold uppercase tracking-widest text-gray-500">Second Visit · QR enrollment</p><h1 className="mt-4 text-2xl font-semibold">Join this loyalty programme</h1><p className="mt-2 text-sm text-gray-600">Email verified. You are logged in as {sessionUser.email}. Add your name or mobile if you want; your email is already linked to your account.</p><label className="mt-6 block text-sm">Name<input value={name} onChange={e=>setName(e.target.value)} className="mt-1 w-full rounded-xl border p-3" placeholder="Your name"/></label><label className="mt-3 block text-sm">Mobile (optional)<input value={mobile} onChange={e=>setMobile(e.target.value)} className="mt-1 w-full rounded-xl border p-3" placeholder="Mobile number"/></label><button disabled={busy} onClick={()=>void enroll(sessionUser)} className="mt-5 w-full rounded-xl bg-black p-3 text-white">{busy?"Joining…":"Join loyalty programme"}</button>{message && <p className="mt-4 text-sm text-red-700">{message}</p>}<button onClick={()=>void supabase.auth.signOut()} className="mt-5 w-full text-sm underline">Use another account</button></section></main>;
 
   return <main className="flex min-h-screen items-center justify-center bg-[#f7f7f4] px-5 py-12 text-[#191919]"><section className="w-full max-w-md rounded-3xl border bg-white p-8"><p className="text-xs font-semibold uppercase tracking-widest text-gray-500">Second Visit · QR enrollment</p><h1 className="mt-4 text-2xl font-semibold">{mode==="signup"?"Create account to join":"Sign in to join"}</h1><p className="mt-2 text-sm text-gray-600">Your loyalty card will be linked to your Second Visit account.</p><form onSubmit={authenticate} className="mt-6 space-y-3">{mode==="signup" && <input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name (optional)" className="w-full rounded-xl border p-3"/>}<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email address" className="w-full rounded-xl border p-3"/><input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (8+ characters)" className="w-full rounded-xl border p-3"/><button disabled={busy} className="w-full rounded-xl bg-black p-3 text-white">{busy?"Please wait…":mode==="signup"?"Create account and continue":"Sign in and continue"}</button></form><div className="my-4 text-center text-xs text-gray-400">OR</div><button disabled={busy} onClick={google} className="w-full rounded-xl border p-3">Continue with Google</button><button onClick={()=>setMode(mode==="signup"?"login":"signup")} className="mt-5 w-full text-sm underline">{mode==="signup"?"Already have an account? Sign in":"New to Second Visit? Create account"}</button>{message && <p className="mt-4 text-sm text-red-700">{message}</p>}<Link to="/second-visit" className="mt-5 block text-center text-xs text-gray-500">Second Visit home</Link></section></main>;
 };
