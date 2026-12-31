@@ -124,15 +124,15 @@ export const SecondVisitPortal: React.FC = () => {
     event.preventDefault();
     if (!selectedBusiness) return;
     setBusy(true); setMessage("");
-    const { error } = await supabase.from("sv_loyalty_programs").insert({
-      business_id: selectedBusiness,
-      name: programName.trim(),
-      description: programDescription.trim() || null,
-      stamps_required: programStamps,
-      reward_name: programReward.trim(),
+    const { data, error } = await supabase.rpc("sv_create_loyalty_program", {
+      business_id_input: selectedBusiness,
+      name_input: programName.trim(),
+      reward_name_input: programReward.trim(),
+      stamps_required_input: programStamps,
+      description_input: programDescription.trim() || null,
     });
     setBusy(false);
-    if (error) { setMessage(error.message); return; }
+    if (error || !data?.success) { setMessage(error?.message || data?.error || "Could not create loyalty programme."); return; }
     setProgramName(""); setProgramReward(""); setProgramDescription("");
     const { data } = await supabase.from("sv_loyalty_programs")
       .select("id,name,description,stamps_required,reward_name,is_active")
