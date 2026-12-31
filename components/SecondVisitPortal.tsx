@@ -36,7 +36,7 @@ export const SecondVisitPortal: React.FC = () => {
   const loadAccount = async (authUser: any) => {
     setUser(authUser);
     const [membershipResult, customerResult] = await Promise.all([
-      supabase.from("sv_business_memberships").select("business_id,role,sv_businesses(name,slug,status)").eq("user_id", authUser.id),
+      supabase.rpc("sv_my_business_workspaces"),
       supabase.from("sv_customer_accounts").select("id").eq("user_id", authUser.id).maybeSingle()
     ]);
     setMemberships((membershipResult.data ?? []) as unknown as Membership[]);
