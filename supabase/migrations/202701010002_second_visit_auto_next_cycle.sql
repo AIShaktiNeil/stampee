@@ -110,4 +110,37 @@ $$;
 revoke all on function public.sv_redeem_reward(uuid) from public, anon;
 grant execute on function public.sv_redeem_reward(uuid) to authenticated;
 
+
+-- Backfill one fresh active cycle for customers whose latest card was already
+-- redeemed before this migration, so existing test customers are not stranded.
+with latest_redeemed as (
+  select distinct on (cc.program_id, cc.customer_id)
+    cc.business_id, cc.program_id, cc.customer_id, cc.id as previous_card_id
+  from public.sv_customer_cards cc
+  where cc.status = 'redeemed'
+    and exists (
+      select 1 from public.sv_loyalty_programs lp
+      where lp.id = cc.program_id and lp.is_active = true
+    )
+  order by cc.program_id, cc.customer_id, cc.redeemed_at desc nulls last, cc.issued_at desc
+),
+issued as (
+  insert into public.sv_customer_cards (business_id, program_id, customer_id, stamps, status)
+  select lr.business_id, lr.program_id, lr.customer_id, 0, 'active'
+  from latest_redeemed lr
+  where not exists (
+    select 1 from public.sv_customer_cards active
+    where active.program_id = lr.program_id
+      and active.customer_id = lr.customer_id
+      and active.status = 'active'
+  )
+  returning id, business_id
+)
+insert into public.sv_stamp_transactions (
+  business_id, card_id, action, stamp_change, note
+)
+select i.business_id, i.id, 'card_issued', 0,
+       'Next loyalty cycle issued during automatic-cycle migration'
+from issued i;
+
 commit;
