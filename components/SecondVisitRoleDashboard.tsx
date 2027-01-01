@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 
 type Membership = { business_id: string; role: string; sv_businesses: { name: string; slug: string; status: string } | null };
 type Program = { id: string; name: string; reward_name: string; stamps_required: number; is_active: boolean };
-type CustomerCard = { id: string; stamps: number; status: string; sv_loyalty_programs: { name: string; reward_name: string; stamps_required: number } | null; sv_businesses: { name: string } | null };
+type CustomerCard = { id: string; stamps: number; status: string; issued_at: string; completed_at: string | null; redeemed_at: string | null; program_name: string; reward_name: string; stamps_required: number; business_name: string };
 
 export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" }> = ({ role }) => {
   const navigate = useNavigate();
@@ -37,15 +37,9 @@ export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" 
           }
         }
       } else {
-        const { data: account, error: ae } = await supabase.from("sv_customer_accounts").select("id").eq("user_id", user.id).maybeSingle();
-        if (ae) { if (alive) setError(ae.message); }
-        else if (account?.id) {
-          const { data: c, error: ce } = await supabase.from("sv_customer_cards")
-            .select("id,stamps,status,sv_loyalty_programs(name,reward_name,stamps_required),sv_businesses(name)")
-            .eq("customer_id", account.id).order("issued_at", { ascending: false });
-          if (alive && ce) setError(ce.message);
-          if (alive) setCards((c ?? []) as unknown as CustomerCard[]);
-        }
+        const { data: c, error: ce } = await supabase.rpc("sv_customer_loyalty_cards");
+        if (alive && ce) setError(ce.message);
+        if (alive) setCards((c ?? []) as CustomerCard[]);
       }
       if (alive) setLoading(false);
     })();
@@ -76,7 +70,7 @@ export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" 
         <section className="mt-7 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Loyalty programmes</h2>{programs.length ? <div className="mt-4 grid gap-3 md:grid-cols-2">{programs.map(p => <article key={p.id} className="rounded-xl border p-4"><div className="flex justify-between gap-3"><b>{p.name}</b><span className="text-xs text-gray-500">{p.is_active ? "Active" : "Paused"}</span></div><p className="mt-2 text-sm text-gray-600">{p.stamps_required} stamps · Reward: {p.reward_name}</p></article>)}</div> : <p className="mt-3 text-sm text-gray-500">No programmes found for the first workspace.</p>}</section>
       </> : <>
         <section className="mt-7"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold">Your loyalty cards</h2><p className="mt-1 text-sm text-gray-500">All your participating businesses in one place.</p></div><span className="rounded-full bg-white px-4 py-2 text-sm">{cards.length} cards</span></div>
-          {cards.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{cards.map(card => <article key={card.id} className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">{card.sv_businesses?.name ?? "Participating business"}</p><h3 className="mt-1 text-lg font-semibold">{card.sv_loyalty_programs?.name ?? "Loyalty card"}</h3><div className="mt-5 rounded-xl bg-[#f7f7f4] p-4"><p className="text-sm text-gray-500">Stamps collected</p><p className="mt-1 text-3xl font-semibold">{card.stamps} <span className="text-base font-normal text-gray-500">/ {card.sv_loyalty_programs?.stamps_required ?? "—"}</span></p><p className="mt-2 text-sm text-gray-600">Reward: {card.sv_loyalty_programs?.reward_name ?? "—"}</p></div><button onClick={() => setQrCard(qrCard === card.id ? null : card.id)} className="mt-4 w-full rounded-xl border p-3 text-sm font-medium">{qrCard === card.id ? "Hide customer QR" : "Show customer QR"}</button>{qrCard === card.id && <div className="mt-3 flex flex-col items-center rounded-xl border p-4"><QRCode value={window.location.origin + "/card/" + card.id} size={180}/><p className="mt-3 text-center text-xs text-gray-500">Show this QR code to staff to collect a stamp or redeem a reward.</p></div>}</article>)}</div> : <div className="mt-5 rounded-2xl border bg-white p-8 text-center"><h3 className="font-semibold">No loyalty cards yet</h3><p className="mt-2 text-sm text-gray-500">Scan a participating business's programme QR code to join.</p></div>}
+          {cards.length ? <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{cards.map(card => <article key={card.id} className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">{card.business_name ?? "Participating business"}</p><h3 className="mt-1 text-lg font-semibold">{card.program_name ?? "Loyalty card"}</h3><div className="mt-5 rounded-xl bg-[#f7f7f4] p-4"><p className="text-sm text-gray-500">Stamps collected</p><p className="mt-1 text-3xl font-semibold">{card.stamps} <span className="text-base font-normal text-gray-500">/ {card.stamps_required ?? "—"}</span></p><p className="mt-2 text-sm text-gray-600">Reward: {card.reward_name ?? "—"}</p></div><button onClick={() => setQrCard(qrCard === card.id ? null : card.id)} className="mt-4 w-full rounded-xl border p-3 text-sm font-medium">{qrCard === card.id ? "Hide customer QR" : "Show customer QR"}</button>{qrCard === card.id && <div className="mt-3 flex flex-col items-center rounded-xl border p-4"><QRCode value={window.location.origin + "/card/" + card.id} size={180}/><p className="mt-3 text-center text-xs text-gray-500">Show this QR code to staff to collect a stamp or redeem a reward.</p></div>}</article>)}</div> : <div className="mt-5 rounded-2xl border bg-white p-8 text-center"><h3 className="font-semibold">No loyalty cards yet</h3><p className="mt-2 text-sm text-gray-500">Scan a participating business's programme QR code to join.</p></div>}
         </section>
       </>}
       <footer className="mt-8 border-t pt-5 text-xs text-gray-400">Second Visit · Digital loyalty, made simple</footer>
