@@ -8,6 +8,7 @@ type Program = { id: string; name: string; reward_name: string; stamps_required:
 type CustomerCard = { id: string; stamps: number; status: string; issued_at: string; completed_at: string | null; redeemed_at: string | null; program_name: string; reward_name: string; stamps_required: number; business_name: string };
 type BusinessCustomer = { customer_id: string; full_name: string; contact_email: string | null; mobile: string | null; total_cards: number; active_stamps: number; completed_cards: number; redeemed_cards: number; last_activity: string; cards: Array<{card_id:string;program_name:string;reward_name:string;stamps:number;stamps_required:number;status:string;issued_at:string;updated_at:string}> };
 type Activity = { id: string; action: string; stamp_change: number; note: string | null; created_at: string; customer_name: string; program_name: string; stamps: number; stamps_required: number; reward_name: string };
+type Analytics = { total_stamps_awarded: number; rewards_earned: number; rewards_redeemed: number; repeat_customers: number; total_customers: number };
 
 export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" }> = ({ role }) => {
   const navigate = useNavigate();
@@ -20,6 +21,9 @@ export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" 
   const [activity, setActivity] = useState<Activity[]>([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [businessLoading, setBusinessLoading] = useState(false);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [analytics, setAnalytics] = useState<Analytics>({total_stamps_awarded:0,rewards_earned:0,rewards_redeemed:0,repeat_customers:0,total_customers:0});
   const [cards, setCards] = useState<CustomerCard[]>([]);
   const [qrCard, setQrCard] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -56,22 +60,24 @@ export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" 
     let alive = true;
     setBusinessLoading(true);
     (async () => {
-      const [p, c, a] = await Promise.all([
+      const [p, c, a, m] = await Promise.all([
         supabase.rpc("sv_business_loyalty_programs", { business_id_input: selectedBusinessId }),
         supabase.rpc("sv_business_customer_directory", { business_id_input: selectedBusinessId, search_input: customerSearch || null }),
-        supabase.rpc("sv_business_recent_activity", { business_id_input: selectedBusinessId, limit_input: 30 })
+        supabase.rpc("sv_business_recent_activity", { business_id_input: selectedBusinessId, limit_input: 50, date_from_input: dateFrom || null, date_to_input: dateTo || null }),
+        supabase.rpc("sv_business_dashboard_metrics", { business_id_input: selectedBusinessId, date_from_input: dateFrom || null, date_to_input: dateTo || null })
       ]);
       if (!alive) return;
-      const firstError = p.error || c.error || a.error;
+      const firstError = p.error || c.error || a.error || m.error;
       if (firstError) setError(firstError.message);
       else setError("");
       setPrograms((p.data ?? []) as Program[]);
       setCustomers((c.data ?? []) as BusinessCustomer[]);
       setActivity((a.data ?? []) as Activity[]);
+      setAnalytics((m.data ?? {total_stamps_awarded:0,rewards_earned:0,rewards_redeemed:0,repeat_customers:0,total_customers:0}) as Analytics);
       setBusinessLoading(false);
     })();
     return () => { alive = false; };
-  }, [role, selectedBusinessId, customerSearch]);
+  }, [role, selectedBusinessId, customerSearch, dateFrom, dateTo]);
 
   if (loading) return <main className="min-h-screen grid place-items-center bg-[#f7f7f4]">Loading your dashboard…</main>;
   if (!email) return <Navigate to="/second-visit" replace />;
@@ -95,11 +101,17 @@ export const SecondVisitRoleDashboard: React.FC<{ role: "business" | "customer" 
             <Link to="/staff/scan" className="rounded-xl bg-black px-5 py-3 text-sm font-medium text-white">Open staff scanner</Link>
           </div>
         </section>
-        <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Customers</p><p className="mt-2 text-3xl font-semibold">{customers.length}</p></article>
+        <section className="mt-5 rounded-2xl border bg-white p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><h3 className="font-semibold">Analytics period</h3><p className="mt-1 text-xs text-gray-500">Leave dates empty to see all recorded activity.</p></div><div className="flex flex-wrap items-end gap-2"><label className="text-xs text-gray-500">From<input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} className="mt-1 block rounded-lg border p-2 text-sm"/></label><label className="text-xs text-gray-500">To<input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)} className="mt-1 block rounded-lg border p-2 text-sm"/></label><button onClick={()=>{setDateFrom("");setDateTo("");}} className="rounded-lg border px-3 py-2 text-sm">Clear</button></div></div>
+          {dateFrom && dateTo && dateFrom>dateTo && <p className="mt-3 text-sm text-red-700">Start date must be on or before end date.</p>}
+        </section>
+        <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Total stamps awarded</p><p className="mt-2 text-3xl font-semibold">{analytics.total_stamps_awarded}</p></article>
+          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Rewards earned</p><p className="mt-2 text-3xl font-semibold">{analytics.rewards_earned}</p></article>
+          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Rewards redeemed</p><p className="mt-2 text-3xl font-semibold">{analytics.rewards_redeemed}</p></article>
+          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Total customers</p><p className="mt-2 text-3xl font-semibold">{analytics.total_customers}</p></article>
+          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Repeat customers</p><p className="mt-2 text-3xl font-semibold">{analytics.repeat_customers}</p></article>
           <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Loyalty programmes</p><p className="mt-2 text-3xl font-semibold">{programs.length}</p></article>
-          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Rewards completed</p><p className="mt-2 text-3xl font-semibold">{customers.reduce((n,c)=>n+c.completed_cards,0)}</p></article>
-          <article className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">Rewards redeemed</p><p className="mt-2 text-3xl font-semibold">{customers.reduce((n,c)=>n+c.redeemed_cards,0)}</p></article>
         </section>
         <section className="mt-7 rounded-2xl border bg-white p-6">
           <div><h2 className="text-xl font-semibold">Loyalty programmes</h2><p className="mt-1 text-sm text-gray-500">Programmes currently configured for this business.</p></div>
