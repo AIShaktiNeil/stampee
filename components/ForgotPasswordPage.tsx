@@ -42,7 +42,7 @@ export const ForgotPasswordPage: React.FC = () => {
     return (
       <AuthLayout
         title="Check your inbox."
-        subtitle="We sent a password reset link to your email."
+        subtitle="We sent a password reset link. It will open the Second Visit password page."
         badge="Done"
         theme="login"
       >
@@ -57,7 +57,7 @@ export const ForgotPasswordPage: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/login"
+            to="/second-visit"
             className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#1d1d1f] text-base font-medium text-white shadow-sm hover:bg-black/80"
           >
             Back to Sign In
