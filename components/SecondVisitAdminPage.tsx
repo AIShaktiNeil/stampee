@@ -61,7 +61,7 @@ export const SecondVisitAdminPage: React.FC = () => {
         throw new Error(detail);
       }
       if (!data?.success) throw new Error(data?.error || "Business onboarding failed.");
-      setNotice("Business created and invitation sent to " + ownerEmail.trim().toLowerCase() + ".");
+      setNotice(data.message || (data.invitation_sent ? "Business created and invitation sent to " + ownerEmail.trim().toLowerCase() + "." : "Business created. The owner email already has an account, so no invitation email was sent; the owner must sign in with that account."));
       setNewBusinessName(""); setNewBusinessSlug(""); setOwnerName(""); setOwnerEmail("");
       await load();
     } catch (e:any) {
