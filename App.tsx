@@ -9,6 +9,8 @@ import { toStoredTemplate, fromStoredTemplate } from './lib/templateSerializatio
 import { cn, hexToRgba, resolveHexAndOpacity } from './lib/utils';
 import { AuthProvider, useAuth } from './components/AuthProvider';
 import { SecondVisitPortal } from './components/SecondVisitPortal';
+import { SecondVisitForgotPassword } from './components/SecondVisitForgotPassword';
+import { SecondVisitResetPassword } from './components/SecondVisitResetPassword';
 import { SecondVisitAdminPage } from './components/SecondVisitAdminPage';
 import { SecondVisitJoinPage } from './components/SecondVisitJoinPage';
 import { SecondVisitStaffScanPage } from './components/SecondVisitStaffScanPage';
@@ -648,6 +650,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/:slug/:uniqueId" element={<PublicCardWrapper />} />
         <Route path="/login" element={withSuspense(<LoginPage />)} />
         <Route path="/second-visit" element={withSuspense(<SecondVisitPortal />)} />
+        <Route path="/second-visit/forgot-password" element={withSuspense(<SecondVisitForgotPassword />)} />
+        <Route path="/second-visit/reset-password" element={withSuspense(<SecondVisitResetPassword />)} />
         <Route path="/second-visit/admin" element={withSuspense(<SecondVisitAdminPage />)} />
         <Route path="/second-visit/business" element={withSuspense(<SecondVisitRoleDashboard role="business" />)} />
         <Route path="/second-visit/customer" element={withSuspense(<SecondVisitRoleDashboard role="customer" />)} />
