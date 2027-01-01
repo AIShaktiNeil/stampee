@@ -27,6 +27,7 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   const [message, setMessage] = useState("");
   const [cameraError, setCameraError] = useState("");
   const [redemptionCode, setRedemptionCode] = useState("");
+  const awardInFlightRef = useRef(false);
 
   const lookup = useCallback(async (id: string) => {
     setBusy(true); setMessage(""); setCard(null);
@@ -52,17 +53,21 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   }, [lookup]);
 
   const award = async () => {
-    if (!card) return;
+    if (!card || card.status !== "active" || awardInFlightRef.current) return;
+    awardInFlightRef.current = true;
     setBusy(true); setMessage("");
     const requestId = crypto.randomUUID();
     const { data, error } = await supabase.rpc("sv_award_stamp", {
       card_id_input: card.card_id, request_id_input: requestId, note_input: "Staff QR scan"
     });
     setBusy(false);
-    if (error || !data?.success) { setMessage(error?.message || data?.error || "Stamp could not be added."); return; }
-    setCard(current => current ? { ...current, stamps: data.stamps, status: data.status } : current);
-    setMessage(data.status === "completed" ? "Final stamp added. The customer has earned the reward!" : "One stamp successfully added.");
-    scannerRef.current?.stop();
+    awardInFlightRef.current = false;
+    if (error || !data?.success) { setMessage(error?.message || data?.error || "Stamp could not be added. Please scan the customer again before retrying."); return; }
+    setCard(null);
+    setManual("");
+    setRedemptionCode("");
+    setMessage(data.status === "completed" ? "Final stamp added. The customer has earned the reward! Scan again to redeem the reward." : "One stamp successfully added. Scan the customer again for another stamp.");
+    void scannerRef.current?.start().catch(error => setCameraError(error?.message || "Camera unavailable. Use manual scan entry."));
   };
 
   const redeem = async () => {
