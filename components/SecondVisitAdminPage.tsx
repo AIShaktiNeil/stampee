@@ -18,6 +18,11 @@ export const SecondVisitAdminPage: React.FC = () => {
   const [references,setReferences] = useState<Record<string,string>>({});
   const [grace,setGrace] = useState<Record<string,string>>({});
   const [notes,setNotes] = useState<Record<string,string>>({});
+  const [newBusinessName,setNewBusinessName] = useState("");
+  const [newBusinessSlug,setNewBusinessSlug] = useState("");
+  const [ownerName,setOwnerName] = useState("");
+  const [ownerEmail,setOwnerEmail] = useState("");
+  const [onboardingBusy,setOnboardingBusy] = useState(false);
   const load = useCallback(async () => {
     setBusy(true); setError("");
     const [o,b] = await Promise.all([
@@ -38,6 +43,32 @@ export const SecondVisitAdminPage: React.FC = () => {
     setBusy(false);
   },[]);
   useEffect(()=>{void load();},[load]);
+  const onboardBusiness = async (event:React.FormEvent) => {
+    event.preventDefault();
+    setError(""); setNotice(""); setOnboardingBusy(true);
+    try {
+      const { data, error:invokeError } = await supabase.functions.invoke("admin-onboard-business", {
+        body: {
+          business_name: newBusinessName.trim(),
+          business_slug: newBusinessSlug.trim().toLowerCase(),
+          owner_name: ownerName.trim(),
+          owner_email: ownerEmail.trim().toLowerCase(),
+        },
+      });
+      if (invokeError) {
+        let detail = invokeError.message;
+        try { const body = await (invokeError as any).context?.json?.(); if (body?.error) detail = body.error; } catch {}
+        throw new Error(detail);
+      }
+      if (!data?.success) throw new Error(data?.error || "Business onboarding failed.");
+      setNotice("Business created and invitation sent to " + ownerEmail.trim().toLowerCase() + ".");
+      setNewBusinessName(""); setNewBusinessSlug(""); setOwnerName(""); setOwnerEmail("");
+      await load();
+    } catch (e:any) {
+      setError(e?.message || "Could not onboard business.");
+    } finally { setOnboardingBusy(false); }
+  };
+
   const setStatus = async (id:string,status:"active"|"suspended"|"pending") => {
     setNotice(""); setError("");
     const {error:e}=await supabase.rpc("sv_admin_set_business_status",{business_id_input:id,status_input:status});
@@ -80,6 +111,17 @@ export const SecondVisitAdminPage: React.FC = () => {
     {notice && <p className="mt-5 rounded-xl bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
     {busy && <p className="mt-6 text-sm text-gray-500">Loading platform data…</p>}
     {overview && <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(([label,value])=><article key={String(label)} className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">{label}</p><p className="mt-2 text-3xl font-semibold">{value}</p></article>)}</section>}
+    <section className="mt-8 rounded-2xl border bg-white p-5">
+      <h2 className="text-xl font-semibold">Onboard a new business</h2>
+      <p className="mt-1 text-sm text-gray-500">Only Super Admin can create a business workspace. The owner receives an email invitation to set their own password.</p>
+      <form onSubmit={onboardBusiness} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm text-gray-700">Business name<input required maxLength={120} value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)} placeholder="e.g. Vaishna's Cafe" className="mt-1 w-full rounded-xl border p-3"/></label>
+        <label className="text-sm text-gray-700">Business URL slug<input required maxLength={50} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={newBusinessSlug} onChange={e=>setNewBusinessSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,"-"))} placeholder="vaishnas-cafe" className="mt-1 w-full rounded-xl border p-3"/><span className="text-xs text-gray-500">Lowercase letters, numbers and hyphens.</span></label>
+        <label className="text-sm text-gray-700">Owner full name<input required maxLength={120} value={ownerName} onChange={e=>setOwnerName(e.target.value)} placeholder="Business owner's name" className="mt-1 w-full rounded-xl border p-3"/></label>
+        <label className="text-sm text-gray-700">Owner email<input required type="email" maxLength={254} value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} placeholder="owner@example.com" className="mt-1 w-full rounded-xl border p-3"/></label>
+        <div className="sm:col-span-2"><button disabled={onboardingBusy || busy} className="rounded-xl bg-black px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{onboardingBusy ? "Creating and sending invitation…" : "Create business and send owner invitation"}</button></div>
+      </form>
+    </section>
     <section className="mt-8 rounded-2xl border bg-white p-5"><h2 className="text-xl font-semibold">Businesses and subscriptions</h2><p className="mt-1 text-sm text-gray-500">Set a monthly plan, record UPI/bank/cash payments, extend validity, or suspend access.</p>
       {!businesses.length && !busy ? <p className="mt-4 text-sm text-gray-500">No businesses found.</p> : <div className="mt-4 space-y-4">{businesses.map(b=><article key={b.id} className="rounded-xl border p-4">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{b.name}</h3><p className="text-sm text-gray-500">/{b.slug} · Created {new Date(b.created_at).toLocaleDateString()}</p><p className="mt-2 text-xs text-gray-500">{b.program_count} programmes · {b.customer_count} customers</p></div><div className="flex flex-wrap gap-2"><span className="rounded-full bg-gray-100 px-3 py-1 text-xs capitalize">Business: {b.status}</span><span className="rounded-full bg-gray-100 px-3 py-1 text-xs capitalize">Subscription: {b.subscription?.status ?? "not set"}</span><span className="rounded-full bg-gray-100 px-3 py-1 text-xs capitalize">Payment: {b.subscription?.payment_status ?? "not set"}</span></div></div>
