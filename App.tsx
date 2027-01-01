@@ -12,6 +12,7 @@ import { SecondVisitPortal } from './components/SecondVisitPortal';
 import { SecondVisitAdminPage } from './components/SecondVisitAdminPage';
 import { SecondVisitJoinPage } from './components/SecondVisitJoinPage';
 import { SecondVisitStaffScanPage } from './components/SecondVisitStaffScanPage';
+import { SecondVisitRoleDashboard } from './components/SecondVisitRoleDashboard';
 import { RequireAuth } from './components/RequireAuth';
 import { RequireRole } from './components/RequireRole';
 import { VerifyBanner } from './components/VerifyBanner';
@@ -648,6 +649,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/login" element={withSuspense(<LoginPage />)} />
         <Route path="/second-visit" element={withSuspense(<SecondVisitPortal />)} />
         <Route path="/second-visit/admin" element={withSuspense(<SecondVisitAdminPage />)} />
+        <Route path="/second-visit/business" element={withSuspense(<SecondVisitRoleDashboard role="business" />)} />
+        <Route path="/second-visit/customer" element={withSuspense(<SecondVisitRoleDashboard role="customer" />)} />
         <Route path="/join/:slug/:programId" element={withSuspense(<SecondVisitJoinPage />)} />
         <Route path="/staff/scan/:cardId?" element={withSuspense(<SecondVisitStaffScanPage />)} />
         <Route path="/forgot-password" element={withSuspense(<ForgotPasswordPage />)} />
