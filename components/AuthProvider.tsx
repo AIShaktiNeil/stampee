@@ -553,7 +553,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: false, error: CONFIG_ERROR_MESSAGE };
     }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      redirectTo: buildAppUrl("/login"),
+      redirectTo: `${window.location.origin}/second-visit/reset-password`,
     });
     if (error) return { ok: false, error: PASSWORD_RESET_ERROR };
     return { ok: true };
