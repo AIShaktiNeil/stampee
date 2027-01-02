@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { APP_ORIGIN } from "../lib/siteConfig";
 
 export const SecondVisitJoinPage: React.FC = () => {
   const { slug = "", programId = "" } = useParams();
@@ -73,7 +74,7 @@ export const SecondVisitJoinPage: React.FC = () => {
     event.preventDefault(); setBusy(true); setMessage("");
     if (!isSupabaseConfigured) { setBusy(false); setMessage("Supabase is not configured."); return; }
     const result = mode === "signup"
-      ? await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { second_visit_account: true, full_name: name.trim() }, emailRedirectTo: window.location.href } })
+      ? await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { second_visit_account: true, full_name: name.trim() }, emailRedirectTo: `${APP_ORIGIN}/join/${encodeURIComponent(slug)}/${encodeURIComponent(programId)}` } })
       : await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     setBusy(false);
     if (result.error) { setMessage(result.error.message); return; }
@@ -83,7 +84,7 @@ export const SecondVisitJoinPage: React.FC = () => {
 
   const google = async () => {
     setBusy(true); setMessage("");
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${APP_ORIGIN}/join/${encodeURIComponent(slug)}/${encodeURIComponent(programId)}` } });
     if (error) { setBusy(false); setMessage(error.message); }
   };
 
