@@ -69,7 +69,7 @@ export const SecondVisitStaffScanPage: React.FC = () => {
       const id = cardIdFromScan(result.data);
       if (id) { scanner.stop(); setCameraReady(false); void lookup(id); }
       else setMessage("That QR code is not a Second Visit loyalty card.");
-    }, { returnDetailedScanResult: true, highlightScanRegion: true, highlightCodeOutline: true, preferredCamera: "environment", maxScansPerSecond: 5 });
+    }, { returnDetailedScanResult: true, highlightScanRegion: true, highlightCodeOutline: true, maxScansPerSecond: 5 });
     scannerRef.current = scanner;
     void startCamera();
     return () => { scanner.stop(); scanner.destroy(); scannerRef.current = null; setCameraReady(false); };
