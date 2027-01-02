@@ -23,7 +23,6 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   const scanFrameRef = useRef<number | null>(null);
   const scanBusyRef = useRef(false);
   const cameraRunIdRef = useRef(0);
-  const cameraStartingRef = useRef(false);
   const [manual, setManual] = useState("");
   const [card, setCard] = useState<ScanData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,8 +78,6 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   }, [stopCamera]);
 
   const startCamera = useCallback(async (deviceId?: string) => {
-    if (cameraStartingRef.current) return;
-    cameraStartingRef.current = true;
     stopCamera();
     const runId = cameraRunIdRef.current;
     setCameraStarting(true);
@@ -123,7 +120,6 @@ export const SecondVisitStaffScanPage: React.FC = () => {
       }
     } finally {
       if (runId === cameraRunIdRef.current) {
-        cameraStartingRef.current = false;
         setCameraStarting(false);
       }
     }
