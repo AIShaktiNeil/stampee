@@ -13,6 +13,8 @@ export const SecondVisitPortal: React.FC = () => {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [name, setName] = useState("");
   const [user, setUser] = useState<any>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -33,6 +35,7 @@ export const SecondVisitPortal: React.FC = () => {
   const [message, setMessage] = useState("");
 
   const loadAccount = async (authUser: any) => {
+    if (authUser.user_metadata?.must_change_password === true) { setUser(authUser); return; }
     const adminResult = await supabase.rpc("sv_is_platform_admin");
     if (!adminResult.error && adminResult.data === true) {
       setUser(authUser);
@@ -96,6 +99,17 @@ export const SecondVisitPortal: React.FC = () => {
     finally { setBusy(false); }
   };
 
+  const changeInitialPassword = async (event: React.FormEvent) => {
+    event.preventDefault(); setBusy(true); setMessage("");
+    if (newPassword.length < 10) { setBusy(false); setMessage("Choose a password with at least 10 characters."); return; }
+    if (newPassword !== confirmNewPassword) { setBusy(false); setMessage("The passwords do not match."); return; }
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword, data: { ...user.user_metadata, must_change_password: false } });
+    setBusy(false);
+    if (error) { setMessage(error.message); return; }
+    setNewPassword(""); setConfirmNewPassword(""); setUser(data.user);
+    await loadAccount(data.user);
+  };
+
   const google = async () => {
     setBusy(true); setMessage("");
     const { error } = await supabase.auth.signInWithOAuth({
@@ -150,6 +164,8 @@ export const SecondVisitPortal: React.FC = () => {
     setProgramsError("");
     setMessage("Loyalty programme created.");
   };
+
+  if (user?.user_metadata?.must_change_password === true) return <main className="flex min-h-screen items-center justify-center bg-[#f7f7f4] px-5 py-12 text-[#191919]"><div className="w-full max-w-md rounded-3xl border bg-white p-8 shadow-sm"><p className="text-xs font-semibold uppercase tracking-[.2em] text-gray-500">Second Visit security</p><h1 className="mt-4 text-2xl font-semibold">Set your own password</h1><p className="mt-2 text-sm text-gray-600">For security, change the temporary password before accessing your business dashboard.</p><form onSubmit={changeInitialPassword} className="mt-6 space-y-3"><input required minLength={10} type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="New password (10+ characters)" className="w-full rounded-xl border p-3"/><input required minLength={10} type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} placeholder="Confirm new password" className="w-full rounded-xl border p-3"/><button disabled={busy} className="w-full rounded-xl bg-black p-3 font-medium text-white">{busy ? "Updating…" : "Change password and continue"}</button></form>{message && <p className="mt-4 text-sm text-red-700">{message}</p>}<button onClick={()=>void supabase.auth.signOut()} className="mt-4 text-sm underline">Sign out</button></div></main>;
 
   if (user) return <main className="min-h-screen bg-[#f7f7f4] px-5 py-12 text-[#191919]"><div className="mx-auto max-w-3xl">
     <Link to="/" className="text-sm text-gray-500">Second Visit</Link><h1 className="mt-8 text-3xl font-semibold">Your Second Visit account</h1><p className="mt-2 text-gray-600">{user.email}</p>
