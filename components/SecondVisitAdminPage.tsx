@@ -58,7 +58,7 @@ export const SecondVisitAdminPage: React.FC = () => {
       });
       if (invokeError) {
         let detail = invokeError.message;
-        try { const body = await (invokeError as any).context?.json?.(); if (body?.error) detail = body.error; } catch {}
+        try { const body = await (invokeError as any).context?.json?.(); if (body?.error) detail = body.database_error ? body.error + " (" + body.database_error + (body.database_code ? ", code: " + body.database_code : "") + ")" : body.error; } catch {}
         throw new Error(detail);
       }
       if (!data?.success) throw new Error(data?.error || "Business onboarding failed.");
