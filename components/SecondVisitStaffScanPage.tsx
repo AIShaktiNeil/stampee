@@ -52,11 +52,23 @@ export const SecondVisitStaffScanPage: React.FC = () => {
     const scanner = scannerRef.current;
     if (!scanner) { setCameraError("Scanner is not ready. Refresh and try again."); return; }
     setCameraStarting(true); setCameraError("");
-    try { await scanner.start(); setCameraReady(true); }
-    catch (error: any) {
+    try {
+      // Ask the browser for camera access, enumerate actual devices, then explicitly
+      // select the first available device. This avoids relying on qr-scanner's
+      // implicit default-camera selection (which can return "Camera not found").
+      const cameras = await QrScanner.listCameras(true);
+      if (!cameras.length) {
+        throw new Error("No camera devices were detected by this browser. Check Windows Camera privacy settings, device connection, and whether another app is using the webcam.");
+      }
+      await scanner.setCamera(cameras[0].id);
+      await scanner.start();
+      setCameraReady(true);
+    } catch (error: any) {
       setCameraReady(false);
       const name = error?.name ? error.name + ": " : "";
-      setCameraError(name + (error?.message || String(error)) + " — Check localhost/HTTPS, browser camera permission, and whether another app is using the camera.");
+      const devices = await QrScanner.listCameras(false).catch(() => []);
+      const deviceInfo = devices.length ? " Detected cameras: " + devices.map((camera: any) => camera.label || "Unnamed camera").join(", ") + "." : " Browser camera list is empty.";
+      setCameraError(name + (error?.message || String(error)) + "." + deviceInfo + " Check Windows camera privacy access and close other apps using the camera.");
     } finally { setCameraStarting(false); }
   }, []);
 
