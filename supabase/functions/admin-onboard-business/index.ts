@@ -106,7 +106,15 @@ Deno.serve(async (req) => {
     .select("id")
     .eq("slug", slug)
     .maybeSingle();
-  if (lookupError) return json(500, { error: "Could not validate the business URL." });
+  if (lookupError) {
+    console.error("Business slug lookup failed:", {
+      code: lookupError.code,
+      message: lookupError.message,
+      details: lookupError.details,
+      hint: lookupError.hint,
+    });
+    return json(500, { error: "Could not validate the business URL.", database_error: lookupError.message, database_code: lookupError.code });
+  }
   if (existingBusiness) return json(409, { error: "That business URL is already in use." });
 
   let ownerId: string;
