@@ -23,6 +23,7 @@ export const SecondVisitAdminPage: React.FC = () => {
   const [ownerName,setOwnerName] = useState("");
   const [ownerEmail,setOwnerEmail] = useState("");
   const [onboardingBusy,setOnboardingBusy] = useState(false);
+  const [createdTemporaryPassword,setCreatedTemporaryPassword] = useState("");
   const load = useCallback(async () => {
     setBusy(true); setError("");
     const [o,b] = await Promise.all([
@@ -45,7 +46,7 @@ export const SecondVisitAdminPage: React.FC = () => {
   useEffect(()=>{void load();},[load]);
   const onboardBusiness = async (event:React.FormEvent) => {
     event.preventDefault();
-    setError(""); setNotice(""); setOnboardingBusy(true);
+    setError(""); setNotice(""); setCreatedTemporaryPassword(""); setOnboardingBusy(true);
     try {
       const { data, error:invokeError } = await supabase.functions.invoke("admin-onboard-business", {
         body: {
@@ -61,7 +62,8 @@ export const SecondVisitAdminPage: React.FC = () => {
         throw new Error(detail);
       }
       if (!data?.success) throw new Error(data?.error || "Business onboarding failed.");
-      setNotice(data.message || (data.invitation_sent ? "Business created and invitation sent to " + ownerEmail.trim().toLowerCase() + "." : "Business created. The owner email already has an account, so no invitation email was sent; the owner must sign in with that account."));
+      setCreatedTemporaryPassword(data.temporary_password || "");
+      setNotice(data.message || (data.temporary_password ? "Business created. Copy the temporary password below and share it privately with the owner." : "Business created. The owner already has an account and should use their existing password."));
       setNewBusinessName(""); setNewBusinessSlug(""); setOwnerName(""); setOwnerEmail("");
       await load();
     } catch (e:any) {
@@ -113,14 +115,15 @@ export const SecondVisitAdminPage: React.FC = () => {
     {overview && <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(([label,value])=><article key={String(label)} className="rounded-2xl border bg-white p-5"><p className="text-sm text-gray-500">{label}</p><p className="mt-2 text-3xl font-semibold">{value}</p></article>)}</section>}
     <section className="mt-8 rounded-2xl border bg-white p-5">
       <h2 className="text-xl font-semibold">Onboard a new business</h2>
-      <p className="mt-1 text-sm text-gray-500">Only Super Admin can create a business workspace. The owner receives an email invitation to set their own password.</p>
+      <p className="mt-1 text-sm text-gray-500">Only Super Admin can create a business workspace. No invitation email is sent. New owners receive a temporary password that you share privately; existing accounts keep their current password.</p>
       <form onSubmit={onboardBusiness} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm text-gray-700">Business name<input required maxLength={120} value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)} placeholder="e.g. Vaishna's Cafe" className="mt-1 w-full rounded-xl border p-3"/></label>
         <label className="text-sm text-gray-700">Business URL slug<input required maxLength={50} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={newBusinessSlug} onChange={e=>setNewBusinessSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,"-"))} placeholder="vaishnas-cafe" className="mt-1 w-full rounded-xl border p-3"/><span className="text-xs text-gray-500">Lowercase letters, numbers and hyphens.</span></label>
         <label className="text-sm text-gray-700">Owner full name<input required maxLength={120} value={ownerName} onChange={e=>setOwnerName(e.target.value)} placeholder="Business owner's name" className="mt-1 w-full rounded-xl border p-3"/></label>
         <label className="text-sm text-gray-700">Owner email<input required type="email" maxLength={254} value={ownerEmail} onChange={e=>setOwnerEmail(e.target.value)} placeholder="owner@example.com" className="mt-1 w-full rounded-xl border p-3"/></label>
-        <div className="sm:col-span-2"><button disabled={onboardingBusy || busy} className="rounded-xl bg-black px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{onboardingBusy ? "Creating and sending invitation…" : "Create business and send owner invitation"}</button></div>
+        <div className="sm:col-span-2"><button disabled={onboardingBusy || busy} className="rounded-xl bg-black px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{onboardingBusy ? "Creating business and owner account…" : "Create business and owner account"}</button></div>
       </form>
+      {createdTemporaryPassword && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="font-semibold text-amber-900">Owner temporary password — copy now</p><p className="mt-1 text-sm text-amber-800">Share this privately with the owner. It is shown only after account creation. The owner must change it immediately after signing in.</p><div className="mt-3 flex flex-wrap items-center gap-2"><code className="min-w-0 flex-1 break-all rounded-lg border bg-white p-3 text-sm">{createdTemporaryPassword}</code><button type="button" onClick={()=>void navigator.clipboard.writeText(createdTemporaryPassword)} className="rounded-lg bg-black px-4 py-3 text-sm text-white">Copy password</button></div></div>}
     </section>
     <section className="mt-8 rounded-2xl border bg-white p-5"><h2 className="text-xl font-semibold">Businesses and subscriptions</h2><p className="mt-1 text-sm text-gray-500">Set a monthly plan, record UPI/bank/cash payments, extend validity, or suspend access.</p>
       {!businesses.length && !busy ? <p className="mt-4 text-sm text-gray-500">No businesses found.</p> : <div className="mt-4 space-y-4">{businesses.map(b=><article key={b.id} className="rounded-xl border p-4">
