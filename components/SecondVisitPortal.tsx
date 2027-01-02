@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { Link, useNavigate } from "react-router-dom";
+import QrScanner from "qr-scanner";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 type Membership = { business_id: string; role: string; sv_businesses: { name: string; slug: string; status: string } | null };
@@ -25,6 +26,10 @@ export const SecondVisitPortal: React.FC = () => {
   const [programsError, setProgramsError] = useState("");
   const [customerCards, setCustomerCards] = useState<CustomerCard[]>([]);
   const [visibleCardQr, setVisibleCardQr] = useState<string | null>(null);
+  const [addBusinessOpen, setAddBusinessOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const addBusinessVideoRef = React.useRef<HTMLVideoElement>(null);
+  const addBusinessScannerRef = React.useRef<QrScanner | null>(null);
   const [businessCustomers, setBusinessCustomers] = useState<BusinessCustomer[]>([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [expandedCustomer, setExpandedCustomer] = useState<string | null>(null);
@@ -121,6 +126,39 @@ export const SecondVisitPortal: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!addBusinessOpen || !addBusinessVideoRef.current) return;
+    let active = true;
+    setScanError("");
+    const scanner = new QrScanner(addBusinessVideoRef.current, (result) => {
+      if (!active) return;
+      const raw = typeof result === "string" ? result : result.data;
+      try {
+        const scanned = new URL(raw, window.location.origin);
+        const match = scanned.pathname.match(/^\\/join\\/([^/]+)\\/([0-9a-f-]{36})\\/?$/i);
+        if (!match) { setScanError("This is not a Second Visit business enrollment QR code. Please scan the business's Join QR."); return; }
+        active = false;
+        void scanner.stop();
+        scanner.destroy();
+        addBusinessScannerRef.current = null;
+        setAddBusinessOpen(false);
+        navigate(scanned.pathname + scanned.search);
+      } catch {
+        setScanError("Could not read this QR code. Please try again.");
+      }
+    }, { preferredCamera: "environment", highlightScanRegion: true });
+    addBusinessScannerRef.current = scanner;
+    void scanner.start().catch((error: any) => {
+      if (active) setScanError(error?.message || "Could not start the camera. Allow camera access and try again.");
+    });
+    return () => {
+      active = false;
+      if (addBusinessScannerRef.current === scanner) addBusinessScannerRef.current = null;
+      void scanner.stop();
+      scanner.destroy();
+    };
+  }, [addBusinessOpen, navigate]);
+
+  useEffect(() => {
     if (!selectedBusiness) { setPrograms([]); return; }
     let alive = true;
     setProgramsError("");
@@ -177,8 +215,9 @@ export const SecondVisitPortal: React.FC = () => {
       <div className="mt-7 border-t pt-5"><h3 className="font-semibold">Customers</h3><p className="mt-1 text-sm text-gray-500">Customers enrolled in this business's loyalty programmes.</p><input value={customerSearch} onChange={e=>setCustomerSearch(e.target.value)} placeholder="Search name, mobile or email" className="mt-4 w-full rounded-xl border p-3"/>{businessCustomers.length ? <div className="mt-3 space-y-2">{businessCustomers.map(customer=><article key={customer.customer_id} className="rounded-xl border p-4"><button type="button" onClick={()=>setExpandedCustomer(expandedCustomer===customer.customer_id?null:customer.customer_id)} className="flex w-full items-start justify-between gap-3 text-left"><div><b>{customer.full_name}</b><p className="mt-1 text-xs text-gray-500">{customer.mobile || "No mobile"} · {customer.contact_email || "No email"}</p></div><span className="text-xs text-gray-500">{customer.active_stamps} active stamps</span></button><div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.total_cards}</b>Cards</div><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.completed_cards}</b>Completed</div><div className="rounded-lg bg-gray-50 p-2"><b className="block text-base">{customer.redeemed_cards}</b>Redeemed</div></div>{expandedCustomer===customer.customer_id && <div className="mt-3 border-t pt-3">{customer.cards.map(card=><div key={card.card_id} className="border-b py-2 text-sm last:border-0"><div className="flex justify-between gap-2"><b>{card.program_name}</b><span className="text-xs text-gray-500">{card.status}</span></div><p className="text-gray-600">{card.stamps}/{card.stamps_required} stamps · {card.reward_name}</p><p className="text-xs text-gray-400">Last updated {new Date(card.updated_at).toLocaleString()}</p></div>)}</div>}</article>)}</div> : <p className="mt-3 rounded-xl bg-gray-50 p-4 text-sm text-gray-500">No matching customers found.</p>}</div>
 
     </section>}
-    {(customerExists || customerCards.length > 0) && <section className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Customer dashboard</h2><p className="mt-2 text-sm text-gray-600">Your loyalty cards</p>{customerCards.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{customerCards.map(card=><article key={card.id} className="rounded-xl border p-4"><p className="text-sm text-gray-500">{card.sv_businesses?.name ?? "Participating business"}</p><b className="mt-1 block">{card.sv_loyalty_programs?.name ?? "Loyalty card"}</b><p className="mt-2 text-sm">{card.stamps} / {card.sv_loyalty_programs?.stamps_required ?? "—"} stamps</p><p className="text-sm text-gray-600">Reward: {card.sv_loyalty_programs?.reward_name ?? "—"}</p><span className="mt-2 inline-block rounded-full bg-gray-100 px-3 py-1 text-xs">{card.status}</span><button type="button" onClick={()=>setVisibleCardQr(visibleCardQr===card.id?null:card.id)} className="mt-4 w-full rounded-xl border p-3 text-sm font-medium">{visibleCardQr===card.id?"Hide personal QR":"Show my personal QR"}</button>{visibleCardQr===card.id && <div className="mt-3 flex flex-col items-center rounded-xl bg-white p-4"><QRCode value={window.location.origin + "/card/" + card.id} size={190}/><p className="mt-3 text-center text-xs text-gray-500">Show this code to staff when you visit.</p><p className="mt-1 break-all text-center text-[10px] text-gray-400">Card ID: {card.id}</p></div>}</article>)}</div> : <p className="mt-3 text-sm text-gray-500">No loyalty cards yet. Join a participating business to get your first card.</p>}</section>}
+    {(customerExists || customerCards.length > 0) && <section className="mt-5 rounded-2xl border bg-white p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Customer dashboard</h2><p className="mt-2 text-sm text-gray-600">Your loyalty cards</p></div><button type="button" onClick={()=>{setScanError("");setAddBusinessOpen(true);}} className="rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white">+ Add a business</button></div>{customerCards.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{customerCards.map(card=><article key={card.id} className="rounded-xl border p-4"><p className="text-sm text-gray-500">{card.sv_businesses?.name ?? "Participating business"}</p><b className="mt-1 block">{card.sv_loyalty_programs?.name ?? "Loyalty card"}</b><p className="mt-2 text-sm">{card.stamps} / {card.sv_loyalty_programs?.stamps_required ?? "—"} stamps</p><p className="text-sm text-gray-600">Reward: {card.sv_loyalty_programs?.reward_name ?? "—"}</p><span className="mt-2 inline-block rounded-full bg-gray-100 px-3 py-1 text-xs">{card.status}</span><button type="button" onClick={()=>setVisibleCardQr(visibleCardQr===card.id?null:card.id)} className="mt-4 w-full rounded-xl border p-3 text-sm font-medium">{visibleCardQr===card.id?"Hide personal QR":"Show my personal QR"}</button>{visibleCardQr===card.id && <div className="mt-3 flex flex-col items-center rounded-xl bg-white p-4"><QRCode value={window.location.origin + "/card/" + card.id} size={190}/><p className="mt-3 text-center text-xs text-gray-500">Show this code to staff when you visit.</p><p className="mt-1 break-all text-center text-[10px] text-gray-400">Card ID: {card.id}</p></div>}</article>)}</div> : <p className="mt-3 text-sm text-gray-500">No loyalty cards yet. Join a participating business to get your first card.</p>}</section>}
     {!memberships.length && !customerExists && <section className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">Are you joining a loyalty programme?</h2><p className="mt-2 text-sm text-gray-600">Scan a participating business's Second Visit QR code to join. Your customer profile and loyalty card will be created securely during enrollment.</p></section>}
+    {addBusinessOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6"><section className="w-full max-w-md rounded-2xl bg-white p-5"><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Scan business QR code</h2><button type="button" onClick={()=>setAddBusinessOpen(false)} className="rounded-lg border px-3 py-2 text-sm">Close</button></div><p className="mt-2 text-sm text-gray-600">Point your camera at a participating business's Second Visit enrollment QR code.</p><div className="mt-4 overflow-hidden rounded-xl bg-black"><video ref={addBusinessVideoRef} className="aspect-square w-full object-cover" playsInline muted /></div>{scanError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{scanError}</p>}<p className="mt-3 text-xs text-gray-500">Your existing account will be used. You won't need to create another account.</p></section></div>}
     <button onClick={async()=>{await supabase.auth.signOut();setUser(null);navigate("/second-visit");}} className="mt-6 text-sm underline">Sign out</button>{message && <p className="mt-4 text-sm">{message}</p>}
   </div></main>;
 
