@@ -115,7 +115,7 @@ export const SecondVisitStaffScanPage: React.FC = () => {
     setManual("");
     setRedemptionCode("");
     setMessage(data.status === "completed" ? "Final stamp added. The customer has earned the reward! Scan again to redeem the reward." : "One stamp successfully added. Scan the customer again for another stamp.");
-    // Camera stays paused while the result is displayed. The Scan next button resumes it.
+    // Return to continuous scanning after the stamp is recorded and the video area is visible.\n    window.setTimeout(() => { void scannerRef.current?.start().then(() => setCameraError("")).catch(error => setCameraError(error?.message || "Camera could not restart. Check browser camera permission.")); }, 200);
   };
 
   const redeem = async () => {
