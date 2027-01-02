@@ -16,14 +16,12 @@ async function findAuthUserByEmail(
   adminClient: ReturnType<typeof createClient>,
   email: string,
 ) {
-  // Supabase Auth Admin listUsers is paginated. Compare emails case-insensitively.
   for (let page = 1; page <= 100; page += 1) {
     const { data, error } = await adminClient.auth.admin.listUsers({
       page,
       perPage: 1000,
     });
     if (error) throw error;
-
     const match = data.users.find(
       (user) => (user.email ?? "").toLowerCase() === email,
     );
@@ -31,6 +29,12 @@ async function findAuthUserByEmail(
     if (data.users.length < 1000) return null;
   }
   throw new Error("Could not safely complete the owner account lookup.");
+}
+
+function generateTemporaryPassword() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return "Sv!" + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 Deno.serve(async (req) => {
@@ -89,7 +93,7 @@ Deno.serve(async (req) => {
   if (!ownerName || ownerName.length > 120) {
     return json(400, { error: "Owner name is required (maximum 120 characters)." });
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ownerEmail) || ownerEmail.length > 254) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail) || ownerEmail.length > 254) {
     return json(400, { error: "Enter a valid owner email address." });
   }
 
@@ -107,28 +111,32 @@ Deno.serve(async (req) => {
 
   let ownerId: string;
   let createdAuthUser = false;
+  let temporaryPassword: string | null = null;
   try {
     const existingUser = await findAuthUserByEmail(adminClient, ownerEmail);
     if (existingUser) {
       ownerId = existingUser.id;
     } else {
-      const redirectTo = Deno.env.get("OWNER_INVITE_REDIRECT_URL") || undefined;
-      const { data: inviteData, error: inviteError } =
-        await adminClient.auth.admin.inviteUserByEmail(ownerEmail, {
-          data: {
+      temporaryPassword = generateTemporaryPassword();
+      const { data: createdData, error: createError } =
+        await adminClient.auth.admin.createUser({
+          email: ownerEmail,
+          password: temporaryPassword,
+          email_confirm: true,
+          user_metadata: {
             full_name: ownerName,
             second_visit_account: true,
             second_visit_role: "business_owner",
+            must_change_password: true,
           },
-          ...(redirectTo ? { redirectTo } : {}),
         });
 
-      if (inviteError || !inviteData.user) {
+      if (createError || !createdData.user) {
         return json(400, {
-          error: inviteError?.message || "Could not send the owner invitation.",
+          error: createError?.message || "Could not create the owner account.",
         });
       }
-      ownerId = inviteData.user.id;
+      ownerId = createdData.user.id;
       createdAuthUser = true;
     }
   } catch (error) {
@@ -151,9 +159,7 @@ Deno.serve(async (req) => {
     .single();
 
   if (businessError || !business) {
-    if (createdAuthUser) {
-      await adminClient.auth.admin.deleteUser(ownerId);
-    }
+    if (createdAuthUser) await adminClient.auth.admin.deleteUser(ownerId);
     return json(500, {
       error: businessError?.code === "23505"
         ? "That business URL is already in use."
@@ -172,9 +178,7 @@ Deno.serve(async (req) => {
 
   if (membershipError) {
     await adminClient.from("sv_businesses").delete().eq("id", business.id);
-    if (createdAuthUser) {
-      await adminClient.auth.admin.deleteUser(ownerId);
-    }
+    if (createdAuthUser) await adminClient.auth.admin.deleteUser(ownerId);
     return json(500, {
       error: "Could not assign the business owner. The business workspace was rolled back.",
     });
@@ -183,11 +187,12 @@ Deno.serve(async (req) => {
   return json(200, {
     success: true,
     business,
-    invitation_sent: createdAuthUser,
+    invitation_sent: false,
     owner_email: ownerEmail,
-    owner_account_status: createdAuthUser ? "invitation_sent" : "existing_account_assigned",
+    owner_account_status: createdAuthUser ? "created_with_temporary_password" : "existing_account_assigned",
+    ...(createdAuthUser && temporaryPassword ? { temporary_password: temporaryPassword } : {}),
     message: createdAuthUser
-      ? "Business created and owner invitation sent."
-      : "Business created and existing user assigned as owner. The owner can sign in with their existing account.",
+      ? "Business created. Share the temporary password with the owner privately; they should change it immediately after signing in."
+      : "Business created and existing user assigned as owner. The owner should sign in with their existing password.",
   });
 });
