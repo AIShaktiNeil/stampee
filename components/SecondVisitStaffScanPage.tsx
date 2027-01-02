@@ -22,6 +22,8 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   const streamRef = useRef<MediaStream | null>(null);
   const scanFrameRef = useRef<number | null>(null);
   const scanBusyRef = useRef(false);
+  const cameraRunIdRef = useRef(0);
+  const cameraStartingRef = useRef(false);
   const [manual, setManual] = useState("");
   const [card, setCard] = useState<ScanData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,14 +37,12 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   const awardInFlightRef = useRef(false);
 
   const stopCamera = useCallback(() => {
+    cameraRunIdRef.current += 1;
     if (scanFrameRef.current !== null) cancelAnimationFrame(scanFrameRef.current);
     scanFrameRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.pause();
-      videoRef.current.srcObject = null;
-    }
+    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraReady(false);
   }, []);
 
@@ -79,38 +79,55 @@ export const SecondVisitStaffScanPage: React.FC = () => {
   }, [stopCamera]);
 
   const startCamera = useCallback(async (deviceId?: string) => {
-    if (cameraStarting) return;
+    if (cameraStartingRef.current) return;
+    cameraStartingRef.current = true;
+    stopCamera();
+    const runId = cameraRunIdRef.current;
     setCameraStarting(true);
     setCameraError("");
-    stopCamera();
+    let stream: MediaStream | null = null;
     try {
-      const constraints: MediaStreamConstraints = {
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: deviceId ? { deviceId: { exact: deviceId } } : true
-      };
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      streamRef.current = stream;
+      });
+      if (runId !== cameraRunIdRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const video = videoRef.current;
       if (!video) throw new Error("Camera preview is not ready. Please try again.");
+      streamRef.current = stream;
       video.muted = true;
       video.playsInline = true;
+      video.autoplay = true;
       video.srcObject = stream;
       await video.play();
+      if (runId !== cameraRunIdRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const devices = await navigator.mediaDevices.enumerateDevices();
       const available = devices.filter(device => device.kind === "videoinput");
       setCameras(available);
-      const activeId = stream.getVideoTracks()[0]?.getSettings().deviceId || deviceId || "";
-      setSelectedCamera(activeId);
+      setSelectedCamera(stream.getVideoTracks()[0]?.getSettings().deviceId || deviceId || "");
       setCameraReady(true);
       scanFrameRef.current = requestAnimationFrame(() => void scanLoop());
     } catch (error: any) {
-      stopCamera();
-      const name = error?.name ? error.name + ": " : "";
-      setCameraError(name + (error?.message || String(error)) + ". Chrome can see the webcam, but could not start its video stream.");
+      if (runId === cameraRunIdRef.current) {
+        stream?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        if (videoRef.current) videoRef.current.srcObject = null;
+        setCameraReady(false);
+        setCameraError((error?.name ? error.name + ": " : "") + (error?.message || String(error)));
+      }
     } finally {
-      setCameraStarting(false);
+      if (runId === cameraRunIdRef.current) {
+        cameraStartingRef.current = false;
+        setCameraStarting(false);
+      }
     }
-  }, [cameraStarting, scanLoop, stopCamera]);
+  }, [scanLoop, stopCamera]);
 
   const lookup = useCallback(async (id: string) => {
     stopCamera();
